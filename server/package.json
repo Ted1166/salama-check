@@ -1,0 +1,11 @@
+{
+    "name": "salama-check-server",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "start": "node src/index.js"
+    },
+    "dependencies": {
+        "@terminal3/t3n-sdk": "latest"
+    }
+}

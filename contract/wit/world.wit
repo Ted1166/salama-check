@@ -1,0 +1,25 @@
+package z:salama-check@0.1.0;
+
+world salama-check {
+  import host:tenant/tenant-context@2.0.0;
+  import host:interfaces/logging@2.4.0;
+  import host:interfaces/kv-store@2.4.0;
+  import host:interfaces/http@2.4.0;
+
+  export contracts;
+}
+
+interface contracts {
+  record generic-input {
+    input:        option<list<u8>>,
+    user-profile: option<list<u8>>,
+    context:      option<list<u8>>,
+  }
+
+  register: func(req: generic-input) -> result<list<u8>, string>;
+  checkin:  func(req: generic-input) -> result<list<u8>, string>;
+  link:     func(req: generic-input) -> result<list<u8>, string>;
+  status:   func(req: generic-input) -> result<list<u8>, string>;
+  alert:    func(req: generic-input) -> result<list<u8>, string>;
+  forget:   func(req: generic-input) -> result<list<u8>, string>;
+}

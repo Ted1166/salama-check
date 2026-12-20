@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Salama Check">
+  <path d="M32 3 7 12.5V31c0 15.5 10.4 26.6 25 30 14.6-3.4 25-14.5 25-30V12.5z" fill="#0a1a44"/>
+  <path d="M32 3 7 12.5V31c0 15.5 10.4 26.6 25 30z" fill="#2563eb"/>
+  <path d="M32 3v58c14.6-3.4 25-14.5 25-30V12.5z" fill="#f97316"/>
+  <path d="M20.5 33.5 29 42l15-17.5" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

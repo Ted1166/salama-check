@@ -1,0 +1,7 @@
+{
+  "display_name": "Test User",
+  "contacts": [{ "name": "Test Contact", "phone": "+254700000001" }],
+  "note": "Fast test",
+  "interval_hours": 0,
+  "grace_hours": 0
+}

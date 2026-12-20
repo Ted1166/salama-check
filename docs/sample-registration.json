@@ -1,0 +1,12 @@
+{
+    "display_name": "Test User",
+    "contacts": [
+        {
+            "name": "Test Contact",
+            "phone": "+254700000001"
+        }
+    ],
+    "note": "Synthetic data for the smoke test",
+    "interval_hours": 6,
+    "grace_hours": 1
+}

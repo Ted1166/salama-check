@@ -1,0 +1,8 @@
+{
+    "name": "salama-check-scripts",
+    "private": true,
+    "type": "module",
+    "dependencies": {
+        "@terminal3/t3n-sdk": "latest"
+    }
+}
