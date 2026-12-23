@@ -1,57 +1,51 @@
 # Salama Check
 
-A daily check-in for people who work or travel alone. The user taps "I am okay" on a schedule. If they miss it, their chosen contacts receive an SMS. The contact list lives inside a Terminal 3 enclave contract and nobody running the service can read it.
+A daily "I am okay" check-in. If the check-ins stop, a scheduler agent asks a Terminal 3 contract whether the user is overdue, and the contract sends an alert to the contacts the user chose. The contacts are stored in a private map that only the contract can read, and no contract function returns them.
 
-Salama Check is a convenience, not an emergency service.
+Testnet demo. Not an emergency service.
 
-## What runs where
+## Status
 
-| Part | What it is | Where it runs |
-| --- | --- | --- |
-| `contract/` | Rust contract compiled to WASM | Inside the T3N enclave, registered once from your laptop |
-| `scripts/` | One-time setup and smoke tests | Your laptop, with Node |
-| `server/` | Scheduler, Telegram bot, public stats | An always-on Node host (a small VPS, Render, Fly or Railway) |
-| `web/` | The app people open | Built by Vite into static files, then hosted on any static host |
+Working on testnet:
 
-Vite is only the build tool for `web/`. `npm run dev` serves it locally and `npm run build` produces the `dist/` folder you upload.
+- The contract deploys, stores the sealed record, and decides for itself whether a user is overdue, using cluster time and the stored check-in time.
+- The scheduler agent holds two permissions (`status`, `alert`). Calling `register` as the agent is refused (HTTP 403).
+- The scheduler fires an alert with no manual step. The alert request leaves the enclave carrying the stored number. In testing the receiver is a request catcher.
+- The web app (English and Swahili) supports email-code sign-in, setup, check-in, a History tab built from the network activity log, and Telegram linking with a QR code.
 
-## How it works
+Not working yet:
 
-1. The user signs in with an email code, which creates their T3N identity.
-2. The browser stores the record with `register`. Only the user can call it.
-3. The user grants the scheduler agent `status` (no outbound hosts) and `alert` (Africa's Talking only).
-4. The scheduler calls `status` and, when the contract says the user is overdue, calls `alert`. The contract checks cluster time itself, so the scheduler cannot trigger an alert early.
-5. The contract reads the contacts and sends the SMS from inside the enclave.
-6. Optional Telegram link: the user stores a one-time code in their own record with `link`, then sends `/link CODE` to the bot. The server verifies the code through `status`, which proves the user owns that identity. The bot sends a reminder before each check-in is due, with a button that calls `checkin` through a grant the user chose to give.
-7. History reads the network's activity log for the user's own record.
+- Live SMS. The gateway is not connected, so alerts are not delivered to phones.
+- Onboarding brand-new users. A new email identity starts with zero credit and its first request fails with `InsufficientCredit` (required 10,000,000,000 base units). Existing T3 identities can sign in.
 
-## Setup order
+## Layout
 
-1. `export T3N_API_KEY=...`
-2. `cd scripts && npm install && node 01-connect.mjs` and confirm a `did:t3n:` prints.
-3. `node 02-org-agent.mjs` creates the organisation and agent and funds the agent. Store the printed key as `AGENT_API_KEY`. It is shown once.
-4. `cd ../contract && ./vendor-wit.sh && cargo test && cargo build --release --target wasm32-wasip2`
-5. `cd ../scripts && node 03-deploy.mjs`
-6. Export `AT_USERNAME` and `AT_API_KEY` (sandbox first), then `node 04-seed-secrets.mjs`.
-7. Smoke test: `node 05-smoke-test.mjs` with `--register`, `--grant`, `--status`, `--checkin`, `--alert`, `--try-register`, `--link`, `--grant-checkin`, `--agent-checkin`.
-8. `cd ../server && npm install && npm start`. Set `TELEGRAM_BOT_TOKEN` to enable the bot.
-9. Copy `web/.env.example` to `web/.env`, fill the contract name, agent DID and bot name, then `cd ../web && npm install && npm run dev`.
+- `contract/` Rust contract for `wasm32-wasip2`: register, checkin, status, link, alert, forget
+- `scripts/` setup and test scripts, run in numeric order
+- `server/` scheduler, Telegram bot, public stats
+- `web/` Vite front end (a same-origin proxy to the T3 node is required, see below)
 
-`node scripts/06-usage.mjs` prints call counts from the activity log, which is the traction evidence for the submission. The logo is `web/public/logo.svg`; replace that one file.
+## Run it
 
-## Not verified yet
+1. Claim a key and credits from the Terminal 3 docs, then `export T3N_API_KEY=...`
+2. `cd scripts && npm install && node 01-connect.mjs`
+3. `node 02-org-agent.mjs` creates the organisation and agent. The agent key is shown once; export it as `AGENT_API_KEY`. Then fund the agent: `AMOUNT=500 node 07-fund-agent.mjs`
+4. `cd ../contract && ./vendor-wit.sh && cargo test && cargo build --release --target wasm32-wasip2` (add `--features fast` only for local timing tests)
+5. `cd ../scripts && node 03-deploy.mjs <wasm path> <new version>` registers the contract and re-points both maps to the new contract id
+6. `AT_HOST=<host> AT_USERNAME=<name> AT_API_KEY=<key> node 04-seed-secrets.mjs`
+7. `node 05-smoke-test.mjs` with `--register`, `--grant`, `--status`, `--alert`
+8. `cd ../server && npm install && npm start` (needs `AGENT_API_KEY`)
+9. `cd ../web && cp .env.example .env`, fill in the contract name and agent DID, then `npm install && npm run dev`
 
-Written against the T3 docs and the public reference contract without being run. Expect to adjust these first:
+## Things we learned
 
-- **Vite and the SDK's WASM.** The quickstart warns the WASM component can break under Vite. Test sign-in alone before anything else. If it fails, the docs suggest isolating with a plain Node script first.
-- **Who pays for user calls.** A call is billed to the identity that makes it. The user's own `register`, `checkin` and `status` calls may need credits on their identity. Ask T3 how sub-tenants or org funding cover this.
-- **Contacts and plain `http`.** Placeholders only resolve user-profile fields, so this contract reads contacts from its own private map and calls plain `http`. The reference table says plain `http` allows no PII inline. If the alert call is refused, ask T3.
-- **`http` interface shape and SDK signatures.** The `TenantClient` constructor, `createOrganisation`, `createAgent` result fields, `maps.entrySet`, `maps.update`, and the activity log timestamp field name are best guesses.
-- **Email login.** `createEmailOtpAuthInput({ email, getOtpCode })` comes from a community repo.
-- **Grant expiry.** Grants expire after 90 days. The app re-grants on every sign-in for registered users.
+- One credit is 1,000,000 base units. Agent calls are charged to the agent's own balance. Calls with outbound HTTP cost far more than ordinary ones.
+- Placeholders resolve only user-profile fields, so contact numbers live in a contract-held map and go out through plain `http`.
+- Host calls take map keys and caller ids as bytes, not strings.
+- The T3 node blocks browser calls from other origins (CORS) and uses a node-affinity cookie, so the app needs a same-origin proxy with cookie handling. See `web/vite.config.js`.
+- The activity log, plus `custom` labels set by the contract, is how the History tab is built.
+- Adding a user to an organisation requires that the user already exists, which only happens after a completed email sign-in.
 
-## Questions for the T3 team
+## Safety
 
-1. Can a contract-stored value, such as a phone number in a private map, go out through `http` or `http-with-placeholders` without the plaintext entering WASM?
-2. Who funds the credits for calls made from a user's own session?
-3. Is there a supported way to run the SDK's WASM component in a Vite browser build?
+Salama Check is a convenience. Do not rely on it as an emergency service.

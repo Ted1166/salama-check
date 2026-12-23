@@ -63,6 +63,7 @@ async function makeClient() {
 
 async function attemptSignIn(email, getOtpCode) {
   let otpAsked = false;
+  let onboarded = false;
   let lastError;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     const local = await makeClient();
@@ -85,6 +86,13 @@ async function attemptSignIn(email, getOtpCode) {
       return userDid;
     } catch (err) {
       lastError = err;
+      const found = /account=([0-9a-fA-F]{40})/.exec(String((err && err.message) || ""));
+      if (/InsufficientCredit/i.test(String((err && err.message) || "")) && found && !onboarded) {
+        onboarded = true;
+        console.info("[t3] new account needs credit, requesting onboarding");
+        await onboard(`did:t3n:${found[1].toLowerCase()}`);
+        continue;
+      }
       console.warn(`sign-in attempt ${attempt} failed:`, err && err.message);
       const retryable = !otpAsked && /handshake|session/i.test(String((err && err.message) || ""));
       if (!retryable) throw err;
@@ -111,13 +119,18 @@ export function signOut() {
     version = null;
 }
 
-function run(fn, input = {}) {
-    return client.executeAndDecode({
-        contract_id: CONTRACT,
-        contract_version: version,
-        function_name: fn,
-        input,
-    });
+async function run(fn, input = {}) {
+  const out = await client.executeAndDecode({
+    contract_id: CONTRACT,
+    contract_version: version,
+    function_name: fn,
+    input,
+  });
+  client
+    .getBalance()
+    .then((b) => console.info("[t3] balance after", fn, Number(b.available) / 1e6, "credits"))
+    .catch(() => {});
+  return out;
 }
 
 export const status = () => run("status");
@@ -148,6 +161,7 @@ async function post(path, body) {
     return res.json();
 }
 
+export const onboard = (did) => post("/onboard", { did });
 export const enroll = () => post("/enroll", { did: userDid });
 export const claimTelegram = (code) => post("/telegram/claim", { did: userDid, code });
 

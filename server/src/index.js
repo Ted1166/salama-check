@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { NODE_URLS, getContractVersion, invoke } from "@terminal3/t3n-sdk";
 import * as store from "./store.js";
 import * as telegram from "./telegram.js";
+import { loadFunded, onboard } from "./onboarding.js";
 
 const ENV = process.env.T3N_ENV ?? "testnet";
 const NODE_URL = process.env.T3N_NODE_URL ?? NODE_URLS[ENV];
@@ -22,6 +23,12 @@ async function resolveContract() {
     if (process.env.CONTRACT_NAME) return process.env.CONTRACT_NAME;
     const state = JSON.parse(await readFile(new URL("../../.state.json", import.meta.url), "utf8"));
     return `z:${state.tenantDid.slice("did:t3n:".length)}:salama-check`;
+}
+
+async function resolveOrg() {
+  if (process.env.ORG_DID) return process.env.ORG_DID;
+  const state = JSON.parse(await readFile(new URL("../../.state.json", import.meta.url), "utf8"));
+  return state.orgDid;
 }
 
 async function call(fn, did) {
@@ -142,6 +149,8 @@ async function readJson(req) {
 
 await store.load();
 contract = await resolveContract();
+const org = await resolveOrg();
+await loadFunded();
 
 createServer(async (req, res) => {
     if (req.method === "OPTIONS") return reply(res, 204, {});
@@ -149,6 +158,13 @@ createServer(async (req, res) => {
         if (req.method === "POST" && req.url === "/enroll") {
             const { did } = await readJson(req);
             if (!DID_PATTERN.test(did ?? "")) return reply(res, 400, { error: "invalid did" });
+            if (!store.get(did) && store.count() >= Number(process.env.MAX_ENROLLED ?? 200)) return reply(res, 429, { error: "full" });
+            try {
+              const check = await call("status", did);
+              if (check.state === "unregistered") return reply(res, 400, { error: "no record" });
+            } catch {
+              return reply(res, 400, { error: "not authorised" });
+            }
             await store.enroll(did);
             return reply(res, 200, { enrolled: true });
         }
@@ -160,7 +176,12 @@ createServer(async (req, res) => {
             pending.set(code, { did, expires: Date.now() + CLAIM_TTL_MS });
             return reply(res, 200, { pending: true, enabled: telegram.enabled });
         }
-        if (req.method === "GET" && req.url === "/stats") return reply(res, 200, store.stats());
+        if (req.method === "POST" && req.url === "/onboard") {
+      const { did } = await readJson(req);
+      const result = await onboard(did, req.socket.remoteAddress ?? "unknown", org);
+      return reply(res, result.code, result.body);
+    }
+    if (req.method === "GET" && req.url === "/stats") return reply(res, 200, store.stats());
         if (req.method === "GET" && req.url === "/health") return reply(res, 200, { ok: true });
         return reply(res, 404, { error: "not found" });
     } catch {
